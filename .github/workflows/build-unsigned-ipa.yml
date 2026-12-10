@@ -1,0 +1,54 @@
+name: Build unsigned IPA
+
+# 不需要 Apple 证书，云端 macOS 直接编译出未签名 IPA，
+# 下载后用 Sideloadly / AltStore / TrollStore / 自己的企业证书签名安装。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build (no code signing)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project NuanceApp.xcodeproj \
+            -scheme NuanceApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath out \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -e
+          APP=$(find out/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "app: $APP"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Nuance-unsigned.ipa Payload
+          ls -lh Nuance-unsigned.ipa
+          unzip -l Nuance-unsigned.ipa | head -20
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nuance-unsigned-ipa
+          path: Nuance-unsigned.ipa
+          if-no-files-found: error
